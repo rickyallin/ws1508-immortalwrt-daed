@@ -50,6 +50,7 @@ FORBIDDEN=(
   "CONFIG_KERNEL_DEBUG_INFO_REDUCED=y"
   "CONFIG_PACKAGE_luci-app-turboacc=y"
   "CONFIG_PACKAGE_kmod-shortcut-fe=y"
+  "CONFIG_PACKAGE_libustream-mbedtls=y"
 )
 
 for item in "${FORBIDDEN[@]}"; do
