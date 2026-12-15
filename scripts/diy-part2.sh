@@ -35,7 +35,21 @@ if [ -f "$DAE_MK" ]; then
   echo "Patched $DAE_MK for ARM32 compatibility as well."
 fi
 
-# 3. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
+# 3. Ensure Linux 6.6 Kconfig resolves any (NEW) symbols cleanly via olddefconfig
+# Prevents non-interactive syncconfig failures when merging LEDE meson8b config-6.6
+# with ImmortalWrt 24.10 generic config-6.6 + BTF/KPROBES/XDP options.
+KDEF_MK="$OPENWRT_DIR/include/kernel-defaults.mk"
+if [ -f "$KDEF_MK" ] && ! grep -q "KERNEL_MAKE) olddefconfig" "$KDEF_MK"; then
+  sed -i '/cp \$(LINUX_DIR)\/\.config\.set \$(LINUX_DIR)\/\.config\.prev; \\/{n;s/^\t}$/\t}\n\t\$(_SINGLE)\$(KERNEL_MAKE) olddefconfig/}' "$KDEF_MK"
+  echo "Patched $KDEF_MK to run olddefconfig:"
+  grep -n -C 2 "olddefconfig" "$KDEF_MK"
+  if ! grep -q "KERNEL_MAKE) olddefconfig" "$KDEF_MK"; then
+    echo "ERROR: Failed to patch olddefconfig into $KDEF_MK" >&2
+    exit 1
+  fi
+fi
+
+# 4. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
 mkdir -p "$OPENWRT_DIR/files"
 cp -a "$REPO_ROOT/files/." "$OPENWRT_DIR/files/"
 chmod 0755 "$OPENWRT_DIR/files/root/resize.sh"
