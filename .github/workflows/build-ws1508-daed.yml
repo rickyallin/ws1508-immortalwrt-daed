@@ -1,0 +1,142 @@
+name: Build WS1508 ImmortalWrt 24.10 + Daed
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_dae_cli:
+        description: "Also include lightweight standalone 'dae' CLI alongside 'daed' web panel"
+        required: false
+        default: false
+        type: boolean
+
+env:
+  TZ: Asia/Shanghai
+  IMMORTALWRT_REPO: https://github.com/immortalwrt/immortalwrt.git
+  IMMORTALWRT_BRANCH: openwrt-24.10
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Ubuntu build environment & free disk space
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          echo "=== Disk space before cleanup ==="
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk \
+            gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool \
+            lib32gcc-s1 libc6-dev-i386 libdw-dev libelf-dev libfuse-dev libglib2.0-dev \
+            libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs \
+            msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip \
+            python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons \
+            squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto \
+            xxd zlib1g-dev zstd android-sdk-libsparse-utils dosfstools mtools parted
+          sudo apt-get -qq autoremove --purge
+          sudo apt-get -qq clean
+          sudo timedatectl set-timezone "$TZ"
+          echo "=== Disk space after cleanup ==="
+          df -h
+
+      - name: Clone ImmortalWrt 24.10 source
+        run: |
+          mkdir -p /tmp/openwrt-build
+          git clone --depth=1 -b "$IMMORTALWRT_BRANCH" "$IMMORTALWRT_REPO" /tmp/openwrt-build/openwrt
+          if [ -d /mnt ] && [ -w /mnt ] || sudo test -d /mnt; then
+            sudo mkdir -p -m 777 /mnt/openwrt-dl
+            ln -s /mnt/openwrt-dl /tmp/openwrt-build/openwrt/dl
+          fi
+          ln -s /tmp/openwrt-build/openwrt "$GITHUB_WORKSPACE/openwrt"
+
+      - name: Apply WS1508 Meson8b 6.6 target (diy-part1)
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/diy-part1.sh "$GITHUB_WORKSPACE/openwrt"
+
+      - name: Update & install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Apply ARM32 daed patch & rootfs overlay (diy-part2)
+        run: |
+          ./scripts/diy-part2.sh "$GITHUB_WORKSPACE/openwrt"
+
+      - name: Load WS1508 + Daed config & run sanity check
+        working-directory: openwrt
+        run: |
+          cp "$GITHUB_WORKSPACE/configs/ws1508-daed.config" .config
+          if [ "${{ inputs.enable_dae_cli }}" = "true" ]; then
+            cat <<'EOF' >> .config
+          CONFIG_PACKAGE_dae=y
+          CONFIG_PACKAGE_dae-geoip=y
+          CONFIG_PACKAGE_dae-geosite=y
+          CONFIG_PACKAGE_luci-app-dae=y
+          CONFIG_PACKAGE_luci-i18n-dae-zh-cn=y
+          EOF
+          fi
+          make defconfig
+          "$GITHUB_WORKSPACE/scripts/verify-config.sh" "$PWD"
+
+      - name: Download source packages
+        working-directory: openwrt
+        run: |
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Compile ImmortalWrt 24.10 (Linux 6.6 BTF + Daed)
+        working-directory: openwrt
+        run: |
+          echo "=== Starting parallel build with $(nproc) threads ==="
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: Pack USB boot image & USB_Burning_Tool burn image
+        run: |
+          ./scripts/pack-images.sh "$GITHUB_WORKSPACE/openwrt" "$GITHUB_WORKSPACE/release"
+          echo "RELEASE_TAG=ws1508-daed-$(date +'%Y%m%d-%H%M')" >> "$GITHUB_ENV"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws1508-immortalwrt-daed-firmware
+          path: release/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "WS1508 ImmortalWrt 24.10 + Daed (${{ env.RELEASE_TAG }})"
+          body: |
+            ## 迅雷赚钱宝 Pro (WS1508) ImmortalWrt 24.10 + 大鹅 Daed 精简固件
+
+            - **内核**：Linux 6.6（已完整开启 `BTF`、`eBPF JIT`、`BPF_EVENTS`、`KPROBES`、`XDP_SOCKETS`、`CGROUP_BPF`）
+            - **硬件适配**：WS1508 百兆 RMII 网卡、4GB eMMC/iNAND、512MB RAM + ZRAM Swap、自动关闭 `stmmac` EEE 节能防假死、彻底移除冲突的 `turboacc`/SFE
+            - **代理核心**：原生 `daed` + `luci-app-daed` + `daed-geoip` + `daed-geosite`（已修复 32 位 ARM 编译兼容）
+            - **双启动支持**：内置 `boot.scr` 优先检测 U 盘启动，无启动 U 盘自动从机载 4GB 闪存启动
+
+            ### 文件说明
+            1. `ws1508-immortalwrt-24.10-daed-burn-*.img.gz`：解压后使用 **Amlogic USB_Burning_Tool** 线刷直刷机载闪存
+            2. `ws1508-immortalwrt-24.10-daed-usb-*.img.gz`：解压后使用 **Rufus / BalenaEtcher** 写入 U 盘直接插机启动
+            3. `SHA256SUMS.txt`：固件校验值
+          files: |
+            release/ws1508-immortalwrt-24.10-daed-burn-*.img.gz
+            release/ws1508-immortalwrt-24.10-daed-usb-*.img.gz
+            release/SHA256SUMS.txt
+            release/ws1508-kernel-6.6.config

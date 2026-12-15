@@ -1,0 +1,12 @@
+# Put your custom commands here that should be executed once
+# the system init finished. By default this file does nothing.
+
+# Disable stmmac EEE (Energy Efficient Ethernet) to prevent S805 RMII link hangs
+ethtool --set-eee eth0 eee off 2>/dev/null || true
+
+# First-boot automatic rootfs partition expansion (supports both eMMC and USB boot)
+if [ -x /root/resize.sh ]; then
+	/bin/sh /root/resize.sh
+fi
+
+exit 0

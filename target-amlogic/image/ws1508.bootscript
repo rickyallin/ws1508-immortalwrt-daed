@@ -1,0 +1,33 @@
+setenv condev "console=ttyAML0,115200n8 no_console_suspend consoleblank=0"
+setenv bootargs_usb "root=/dev/sda2 rootwait ro ${condev} fsck.repair=yes net.ifnames=0 mac=${mac}"
+setenv bootargs_emmc "root=/dev/mmcblk1p2 rootwait ro ${condev} fsck.repair=yes net.ifnames=0 mac=${mac}"
+setenv kernel_loadaddr "0x04000000"
+setenv dtb_loadaddr "0x0c000000"
+setenv dtb_name "ws1508.dtb"
+setenv boot_start "bootm ${kernel_loadaddr} - ${dtb_loadaddr}"
+
+# Priority 1: Boot from USB drive (port 0 or hub port 1) if bootable uImage + ws1508.dtb exist
+usb start
+if fatload usb 0 ${kernel_loadaddr} uImage; then
+    if fatload usb 0 ${dtb_loadaddr} ${dtb_name}; then
+        setenv bootargs ${bootargs_usb}
+        echo "Booting WS1508 ImmortalWrt from USB 0 (/dev/sda2)..."
+        run boot_start
+    fi
+fi
+if fatload usb 1 ${kernel_loadaddr} uImage; then
+    if fatload usb 1 ${dtb_loadaddr} ${dtb_name}; then
+        setenv bootargs ${bootargs_usb}
+        echo "Booting WS1508 ImmortalWrt from USB 1 (/dev/sda2)..."
+        run boot_start
+    fi
+fi
+
+# Priority 2: Fallback to internal eMMC (mmc 1 -> /dev/mmcblk1p2)
+if fatload mmc 1 ${kernel_loadaddr} uImage; then
+    if fatload mmc 1 ${dtb_loadaddr} ${dtb_name}; then
+        setenv bootargs ${bootargs_emmc}
+        echo "Booting WS1508 ImmortalWrt from internal eMMC (/dev/mmcblk1p2)..."
+        run boot_start
+    fi
+fi
