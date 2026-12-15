@@ -1,0 +1,37 @@
+{
+	"admin/services/daed": {
+		"title": "大鹅Daed",
+		"order": 20,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-daed" ],
+			"uci": { "daed": true }
+		}
+	},
+	"admin/services/daed/config": {
+		"title": "基本设置",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "daed/config"
+		}
+	},
+	"admin/services/daed/dashboard": {
+		"title": "主页",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "daed/dashboard"
+		}
+	},
+	"admin/services/daed/log": {
+		"title": "日志",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "daed/log"
+		}
+	}
+}

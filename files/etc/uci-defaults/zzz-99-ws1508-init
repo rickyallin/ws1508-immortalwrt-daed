@@ -1,0 +1,99 @@
+#!/bin/sh
+# Final first-boot initialization for WS1508 Bypass Router + Argon + Daed + NJU Opkg Mirror
+
+uci -q batch <<'EOF'
+# 1. System basics: hostname, Shanghai timezone, 256MB ZRAM Swap
+set system.@system[0].hostname='WS1508-Daed'
+set system.@system[0].zonename='Asia/Shanghai'
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zram_size_mb='256'
+set system.@system[0].zram_comp_algo='lzo-rle'
+
+# 2. LuCI: Simplified Chinese, Argon default theme, allow HTTP so Daed iframe works smoothly
+set luci.main.lang='zh_cn'
+set luci.main.mediaurlbase='/luci-static/argon'
+set uhttpd.main.redirect_https='0'
+
+# 3. Bypass Router (旁路由) LAN network: 192.168.2.188 / Gateway 192.168.2.1 / IPv6 disabled
+delete network.wan
+delete network.wan6
+delete network.globals.ula_prefix
+set network.lan.proto='static'
+set network.lan.ipaddr='192.168.2.188'
+set network.lan.netmask='255.255.255.0'
+set network.lan.gateway='192.168.2.1'
+delete network.lan.dns
+add_list network.lan.dns='192.168.2.1'
+add_list network.lan.dns='223.5.5.5'
+set network.lan.delegate='0'
+delete network.lan.ip6assign
+set network.lan.ipv6='0'
+
+# 4. Disable IPv4 DHCP (ignore interface) & completely disable IPv6 RA/DHCPv6/NDP
+set dhcp.lan.ignore='1'
+set dhcp.lan.dynamicdhcp='0'
+set dhcp.lan.ra='disabled'
+set dhcp.lan.dhcpv6='disabled'
+set dhcp.lan.ndp='disabled'
+delete dhcp.lan.ra_flags
+delete dhcp.lan.ra_management
+set dhcp.odhcpd.maindhcp='0'
+set dhcp.@dnsmasq[0].filter_aaaa='1'
+
+# 5. Firewall configured for Bypass Router (旁路由) + Daed eBPF compatibility
+set firewall.@defaults[0].syn_flood='1'
+set firewall.@defaults[0].input='ACCEPT'
+set firewall.@defaults[0].output='ACCEPT'
+set firewall.@defaults[0].forward='ACCEPT'
+set firewall.@defaults[0].flow_offloading='0'
+set firewall.@defaults[0].flow_offloading_hw='0'
+set firewall.@defaults[0].disable_ipv6='1'
+
+# 6. Enable Daed web dashboard out-of-the-box on 0.0.0.0:2023
+set daed.config.enabled='1'
+set daed.config.listen_addr='0.0.0.0:2023'
+set daed.config.log_maxbackups='1'
+set daed.config.log_maxsize='2'
+EOF
+
+# Configure LAN firewall zone specifically (ACCEPT + Masquerade + MSS clamping for bypass router)
+idx=0
+while uci -q get firewall.@zone[$idx] >/dev/null 2>&1; do
+	if [ "$(uci -q get firewall.@zone[$idx].name)" = "lan" ]; then
+		uci -q batch <<EOF
+set firewall.@zone[$idx].input='ACCEPT'
+set firewall.@zone[$idx].output='ACCEPT'
+set firewall.@zone[$idx].forward='ACCEPT'
+set firewall.@zone[$idx].masq='1'
+set firewall.@zone[$idx].mtu_fix='1'
+EOF
+	fi
+	idx=$((idx + 1))
+done
+
+uci commit system
+uci commit luci
+uci commit uhttpd
+uci commit network
+uci commit dhcp
+uci commit firewall
+uci commit daed
+
+# Disable odhcpd (IPv6 RA/DHCPv6 daemon)
+/etc/init.d/odhcpd disable 2>/dev/null || true
+
+# Fix opkg distfeeds:
+# 1) Remove non-existent upstream amlogic/meson8b core feed (404)
+# 2) Point all 5 real arm_cortex-a5_vfpv4 feeds to fast mainland China NJU ImmortalWrt mirror
+# 3) Disable strict signature verification mismatch between local build key & buildbot repo
+cat <<'EOF' > /etc/opkg/distfeeds.conf
+src/gz immortalwrt_base https://mirror.nju.edu.cn/immortalwrt/releases/24.10-SNAPSHOT/packages/arm_cortex-a5_vfpv4/base
+src/gz immortalwrt_luci https://mirror.nju.edu.cn/immortalwrt/releases/24.10-SNAPSHOT/packages/arm_cortex-a5_vfpv4/luci
+src/gz immortalwrt_packages https://mirror.nju.edu.cn/immortalwrt/releases/24.10-SNAPSHOT/packages/arm_cortex-a5_vfpv4/packages
+src/gz immortalwrt_routing https://mirror.nju.edu.cn/immortalwrt/releases/24.10-SNAPSHOT/packages/arm_cortex-a5_vfpv4/routing
+src/gz immortalwrt_telephony https://mirror.nju.edu.cn/immortalwrt/releases/24.10-SNAPSHOT/packages/arm_cortex-a5_vfpv4/telephony
+EOF
+
+sed -i 's/^option check_signature/# option check_signature/' /etc/opkg.conf
+
+exit 0

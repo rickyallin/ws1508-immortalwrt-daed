@@ -49,11 +49,27 @@ if [ -f "$KDEF_MK" ] && ! grep -q "KERNEL_MAKE) olddefconfig" "$KDEF_MK"; then
   fi
 fi
 
-# 4. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
+# 4. Customize luci-app-daed: rename menu to "大鹅Daed" & add embedded "主页" tab next to "基本设置"
+LUCI_DAED_DIR="$OPENWRT_DIR/feeds/luci/applications/luci-app-daed"
+if [ ! -d "$LUCI_DAED_DIR" ]; then
+  echo "ERROR: $LUCI_DAED_DIR not found!" >&2
+  exit 1
+fi
+cp -f "$REPO_ROOT/patches-luci/daed/luci-app-daed.json" "$LUCI_DAED_DIR/root/usr/share/luci/menu.d/luci-app-daed.json"
+cp -f "$REPO_ROOT/patches-luci/daed/dashboard.js" "$LUCI_DAED_DIR/htdocs/luci-static/resources/view/daed/dashboard.js"
+# Fix upstream config.js listen_addr lookup typo ('address' -> 'listen_addr') and title
+sed -i "s/uci\.get(data\[0\], 'config', 'address')/uci.get(data[0], 'config', 'listen_addr')/g" \
+  "$LUCI_DAED_DIR/htdocs/luci-static/resources/view/daed/config.js"
+sed -i "s/new form\.Map('daed', _('daed')/new form.Map('daed', '大鹅Daed'/g" \
+  "$LUCI_DAED_DIR/htdocs/luci-static/resources/view/daed/config.js"
+echo "Customized luci-app-daed menu & added dashboard tab."
+
+# 5. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
+rm -rf "$OPENWRT_DIR/files"
 mkdir -p "$OPENWRT_DIR/files"
 cp -a "$REPO_ROOT/files/." "$OPENWRT_DIR/files/"
 chmod 0755 "$OPENWRT_DIR/files/root/resize.sh"
-chmod 0755 "$OPENWRT_DIR/files/etc/uci-defaults/99-ws1508-init"
+chmod 0755 "$OPENWRT_DIR/files/etc/uci-defaults/zzz-99-ws1508-init"
 chmod 0644 "$OPENWRT_DIR/files/etc/rc.local"
 chmod 0644 "$OPENWRT_DIR/files/etc/sysctl.d/99-ws1508-daed.conf"
 
