@@ -39,6 +39,7 @@ delete dhcp.lan.ra_flags
 delete dhcp.lan.ra_management
 set dhcp.odhcpd.maindhcp='0'
 set dhcp.@dnsmasq[0].filter_aaaa='1'
+set dhcp.@dnsmasq[0].dns_redirect='0'
 
 # 5. Firewall configured for Bypass Router (旁路由) + Daed eBPF compatibility
 set firewall.@defaults[0].syn_flood='1'
@@ -47,7 +48,10 @@ set firewall.@defaults[0].output='ACCEPT'
 set firewall.@defaults[0].forward='ACCEPT'
 set firewall.@defaults[0].flow_offloading='0'
 set firewall.@defaults[0].flow_offloading_hw='0'
-set firewall.@defaults[0].disable_ipv6='1'
+set firewall.@defaults[0].fullcone='0'
+set firewall.@defaults[0].fullcone6='0'
+set firewall.@defaults[0].drop_invalid='0'
+delete firewall.@defaults[0].disable_ipv6
 
 # 6. Enable Daed web dashboard out-of-the-box on 0.0.0.0:2023
 set daed.config.enabled='1'
@@ -65,6 +69,7 @@ set firewall.@zone[$idx].input='ACCEPT'
 set firewall.@zone[$idx].output='ACCEPT'
 set firewall.@zone[$idx].forward='ACCEPT'
 set firewall.@zone[$idx].masq='1'
+set firewall.@zone[$idx].masq_allow_invalid='1'
 set firewall.@zone[$idx].mtu_fix='1'
 EOF
 	fi

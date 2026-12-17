@@ -73,4 +73,22 @@ chmod 0755 "$OPENWRT_DIR/files/etc/uci-defaults/zzz-99-ws1508-init"
 chmod 0644 "$OPENWRT_DIR/files/etc/rc.local"
 chmod 0644 "$OPENWRT_DIR/files/etc/sysctl.d/99-ws1508-daed.conf"
 
+# 6. Bundle Loyalsoldier full geoip.dat & geosite.dat so daed default rules
+#    (including geosite:apple-cn, geoip:cn, geoip:private) work out-of-the-box.
+#    In OpenWrt, files/ overlays package-installed /usr/share/v2ray/*.dat cleanly,
+#    and /usr/share/daed/{geoip,geosite}.dat symlinks point to ../v2ray/.
+mkdir -p "$OPENWRT_DIR/files/usr/share/v2ray"
+for dat in geoip.dat geosite.dat; do
+  echo "Downloading Loyalsoldier $dat ..."
+  curl -fsSL --retry 5 --retry-delay 3 \
+    "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$dat" \
+    -o "$OPENWRT_DIR/files/usr/share/v2ray/$dat"
+  chmod 0644 "$OPENWRT_DIR/files/usr/share/v2ray/$dat"
+  ls -lh "$OPENWRT_DIR/files/usr/share/v2ray/$dat"
+  if [ "$(stat -c %s "$OPENWRT_DIR/files/usr/share/v2ray/$dat")" -lt 1000000 ]; then
+    echo "ERROR: Downloaded $dat is unexpectedly small!" >&2
+    exit 1
+  fi
+done
+
 echo "=== [diy-part2] Done ==="

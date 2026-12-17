@@ -1,0 +1,92 @@
+From: WS1508 ImmortalWrt Builder <ws1508@local>
+Subject: [PATCH] bpf: fix 32-bit stride mismatch in fd_array and array_of_maps lookup
+
+On 32-bit architectures (such as ARMv7), sizeof(void *) is 4 bytes while
+array_map_alloc() rounds array->elem_size up to 8 bytes (round_up(4, 8)).
+All fd_array writers/deleters/cleaners (bpf_fd_array_map_update_elem,
+__fd_array_map_delete_elem, fd_array_map_free, perf_event_fd_array_release,
+and tail-call JITs) index array->ptrs[index] with stride sizeof(void *) = 4,
+but bpf_fd_array_map_lookup_elem(), prog_array_map_seq_show_elem(), and
+array_of_map_lookup_elem() called array_map_lookup_elem() which indexes
+array->value + array->elem_size * index with stride 8.
+
+As a result, BPF_MAP_TYPE_ARRAY_OF_MAPS lookups for index >= 1 (such as
+daed lpm_array_map geoip:cn at index 1) read at offset 8 instead of 4 and
+returned NULL, causing eBPF routing to return -EFAULT / TC_ACT_SHOT and
+silently drop all non-LAN traffic.
+
+Index array->ptrs[index & array->index_mask] consistently with stride
+sizeof(void *) across all fd_array and array_of_maps lookup paths.
+
+--- a/kernel/bpf/arraymap.c
++++ b/kernel/bpf/arraymap.c
+@@ -821,6 +821,17 @@
+ 	return ERR_PTR(-EOPNOTSUPP);
+ }
+ 
++static void **fd_array_map_elem_ptr(struct bpf_map *map, void *key)
++{
++	struct bpf_array *array = container_of(map, struct bpf_array, map);
++	u32 index = *(u32 *)key;
++
++	if (unlikely(index >= array->map.max_entries))
++		return NULL;
++
++	return &array->ptrs[index & array->index_mask];
++}
++
+ /* only called from syscall */
+ int bpf_fd_array_map_lookup_elem(struct bpf_map *map, void *key, u32 *value)
+ {
+@@ -831,7 +842,7 @@
+ 		return -ENOTSUPP;
+ 
+ 	rcu_read_lock();
+-	elem = array_map_lookup_elem(map, key);
++	elem = fd_array_map_elem_ptr(map, key);
+ 	if (elem && (ptr = READ_ONCE(*elem)))
+ 		*value = map->ops->map_fd_sys_lookup_elem(ptr);
+ 	else
+@@ -952,7 +963,7 @@
+ 
+ 	rcu_read_lock();
+ 
+-	elem = array_map_lookup_elem(map, key);
++	elem = fd_array_map_elem_ptr(map, key);
+ 	if (elem) {
+ 		ptr = READ_ONCE(*elem);
+ 		if (ptr) {
+@@ -1327,7 +1338,7 @@
+ 
+ static void *array_of_map_lookup_elem(struct bpf_map *map, void *key)
+ {
+-	struct bpf_map **inner_map = array_map_lookup_elem(map, key);
++	struct bpf_map **inner_map = (struct bpf_map **)fd_array_map_elem_ptr(map, key);
+ 
+ 	if (!inner_map)
+ 		return NULL;
+@@ -1339,13 +1350,13 @@
+ 				   struct bpf_insn *insn_buf)
+ {
+ 	struct bpf_array *array = container_of(map, struct bpf_array, map);
+-	u32 elem_size = array->elem_size;
++	u32 elem_size = sizeof(void *);
+ 	struct bpf_insn *insn = insn_buf;
+ 	const int ret = BPF_REG_0;
+ 	const int map_ptr = BPF_REG_1;
+ 	const int index = BPF_REG_2;
+ 
+-	*insn++ = BPF_ALU64_IMM(BPF_ADD, map_ptr, offsetof(struct bpf_array, value));
++	*insn++ = BPF_ALU64_IMM(BPF_ADD, map_ptr, offsetof(struct bpf_array, ptrs));
+ 	*insn++ = BPF_LDX_MEM(BPF_W, ret, index, 0);
+ 	if (!map->bypass_spec_v1) {
+ 		*insn++ = BPF_JMP_IMM(BPF_JGE, ret, map->max_entries, 6);
+@@ -1358,7 +1369,7 @@
+ 	else
+ 		*insn++ = BPF_ALU64_IMM(BPF_MUL, ret, elem_size);
+ 	*insn++ = BPF_ALU64_REG(BPF_ADD, ret, map_ptr);
+-	*insn++ = BPF_LDX_MEM(BPF_DW, ret, ret, 0);
++	*insn++ = BPF_LDX_MEM(sizeof(void *) == 8 ? BPF_DW : BPF_W, ret, ret, 0);
+ 	*insn++ = BPF_JMP_IMM(BPF_JEQ, ret, 0, 1);
+ 	*insn++ = BPF_JMP_IMM(BPF_JA, 0, 0, 1);
+ 	*insn++ = BPF_MOV64_IMM(ret, 0);
