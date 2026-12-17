@@ -126,13 +126,16 @@ jobs:
           body: |
             ## 迅雷赚钱宝 Pro (WS1508) ImmortalWrt 24.10 + 大鹅 Daed 精简固件
 
-            - **内核**：Linux 6.6（已完整开启 `BTF`、`eBPF JIT`、`BPF_EVENTS`、`KPROBES`、`XDP_SOCKETS`、`CGROUP_BPF`）
-            - **硬件适配**：WS1508 百兆 RMII 网卡、4GB eMMC/iNAND、512MB RAM + ZRAM Swap、自动关闭 `stmmac` EEE 节能防假死、彻底移除冲突的 `turboacc`/SFE
-            - **代理核心**：原生 `daed` + `luci-app-daed` + `daed-geoip` + `daed-geosite`（已修复 32 位 ARM 编译兼容）
-            - **双启动支持**：内置 `boot.scr` 优先检测 U 盘启动，无启动 U 盘自动从机载 4GB 闪存启动
+            > **⚠️ 闪存版本重要提示（刷前必看）**：
+            > 本线刷包 **仅适用于 eMMC / iNAND 闪存版 WS1508**（BGA153 封装，系统识别为 `/dev/mmcblk1`，如三星 `KLM4G1FEPD`/`4FPD3R`、闪迪 iNAND 等），**不适用于纯 Raw NAND（TSOP48 / `/dev/mtd*`）版 WS1508**，纯 Raw NAND 机型请勿强行线刷此包！
+
+            - **内核**：Linux 6.6（已开启 `BTF`/`eBPF JIT`/`BPF_EVENTS`/`KPROBES`/`XDP_SOCKETS`/`CGROUP_BPF`，并内置 32 位 ARM BPF JIT 子程序/回调补丁与 `ARRAY_OF_MAPS` 32 位查表修复）
+            - **硬件适配**：WS1508 百兆 RMII 网卡、4GB eMMC/iNAND（自动在线扩容至 3.3GB）、512MB RAM + ZRAM Swap、自动关闭 `stmmac` EEE 节能防假死、彻底移除冲突的 `turboacc`/SFE/`fullcone`
+            - **代理核心**：原生 `daed` + 定制 `luci-app-daed`（大鹅Daed 内嵌主页）+ Loyalsoldier 完整版 `geoip.dat`/`geosite.dat`
+            - **双启动支持**：内置 `boot.scr` 优先检测 U 盘启动，无启动 U 盘自动从机载 4GB eMMC 闪存启动
 
             ### 文件说明
-            1. `ws1508-immortalwrt-24.10-daed-burn-*.img.gz`：解压后使用 **Amlogic USB_Burning_Tool** 线刷直刷机载闪存
+            1. `ws1508-immortalwrt-24.10-daed-burn-*.img.gz`：解压后使用 **Amlogic USB_Burning_Tool** 线刷直刷机载 **eMMC / iNAND** 闪存
             2. `ws1508-immortalwrt-24.10-daed-usb-*.img.gz`：解压后使用 **Rufus / BalenaEtcher** 写入 U 盘直接插机启动
             3. `SHA256SUMS.txt`：固件校验值
           files: |

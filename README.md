@@ -1,26 +1,42 @@
 # 迅雷赚钱宝 Pro (WS1508) ImmortalWrt 24.10 + 大鹅 (Daed) 精简固件编译工程
 
-专为 **迅雷赚钱宝二代 / Pro（WS1508，晶晨 S805 / 4核 1.5GHz / 512MB RAM / 4GB eMMC 或 iNAND / 百兆 RMII 网口）** 定制的 **ImmortalWrt 24.10（Linux 6.6）** 极简固件编译仓库，完整解决 32 位 ARMv7 平台运行大鹅 **Daed** 的内核 BTF/eBPF/XDP 依赖与 512MB 内存稳定性问题，**一次编译同时产出 `USB_Burning_Tool` 线刷直刷包和 U 盘启动包**。
+专为 **迅雷赚钱宝二代 / Pro（WS1508，晶晨 S805 / 4核 1.5GHz / 512MB RAM / 4GB eMMC 或 iNAND / 百兆 RMII 网口）** 定制的 **ImmortalWrt 24.10（Linux 6.6）** 极简固件编译仓库，完整解决 32 位 ARMv7 平台运行大鹅 **Daed** 的内核 BTF/eBPF/XDP 依赖、32 位 BPF JIT 回调与 `ARRAY_OF_MAPS` 查表兼容问题，**一次编译同时产出 `USB_Burning_Tool` 线刷直刷包和 U 盘启动包**。
+
+> [!WARNING]
+> **硬件闪存版本重要提示（刷前必看，切勿刷错！）**
+>
+> 本仓库产出的 **线刷直刷包（`*-burn-*.img`）仅适用于 eMMC / iNAND 闪存版 WS1508**，**不适用于纯 Raw NAND（TSOP48 / MTD 颗粒）版 WS1508**！
+>
+> | WS1508 闪存版本 | 闪存形态 / 系统识别 | 本固件兼容性 |
+> | :--- | :--- | :--- |
+> | **eMMC / iNAND 版**（如三星 `KLM4G1FEPD` / `4FPD3R`、闪迪 iNAND、东芝/海力士 BGA153 4GB eMMC） | 走 MMC 协议，Linux 识别为 `/dev/mmcblk1`（含 `mmcblk1boot0/1`），`/proc/mtd` 为空 | **完全支持**：支持 `USB_Burning_Tool` 线刷直刷机载 4GB 闪存，并支持 U 盘双启动 |
+> | **纯 Raw NAND 版**（无内置 FTL 控制器，通常为 TSOP48 封装或走晶晨 `aml_nftl` / `/dev/mtd*`） | 走 Raw NAND 协议，无 `/dev/mmcblk1` 块设备 | **不支持线刷直刷**：本线刷包 U-Boot 与 Linux 6.6 内核不含 Raw NAND 驱动，强行线刷会导致烧录报错或无法启动（纯 Raw NAND 机型请使用专用 NAND U-Boot 底包 + U 盘引导方案） |
+>
+> **如何快速判断自己的 WS1508 是 eMMC/iNAND 还是纯 Raw NAND？**
+> - 若你的机器**之前能直接用 `USB_Burning_Tool` 线刷直刷其他 eMMC/玩客云风格 OpenWrt 固件（例如“蓝蓝”等直刷包）并从机载闪存正常启动**，说明它走的是 **eMMC / iNAND 协议**，可以直接刷本固件；
+> - 也可在已开机系统执行 `cat /sys/block/mmcblk*/device/name`（看到如 `4FPD3R` / `SEM04G` 等即确认为 eMMC/iNAND），或拆机观察主板上闪存颗粒封装（正方形 **BGA153** 多为 eMMC/iNAND，长方形两侧引脚 **TSOP48** 为纯 Raw NAND）。
 
 ---
 
 ## 本工程的核心特性与针对性修复
 
-1. **硬件 100% 对齐实测 WS1508**
+1. **硬件 100% 对齐实测 WS1508（eMMC / iNAND 版）**
    - 直接复用了在实机验证通过的 WS1508 专属 `uboot-ws1508/` 底包（含 512MB 适配的 `DDR.USB`、`UBOOT_COMP.USB`、`bootloader.img`、`resource.img`）。
-   - 设备树 `meson8b-ws1508.dts` 精确配置了 **百兆 RMII 网口**（`phy-mode = "rmii"`、`eth_rmii_pins`）、8-bit eMMC HS200、USB OTG/Host 与三色状态灯。
+   - 设备树 `meson8b-ws1508.dts` 精确配置了 **百兆 RMII 网口**（`phy-mode = "rmii"`、`eth_rmii_pins`，已移除无效 PHY IRQ 告警）、8-bit eMMC HS200、USB OTG/Host 与三色状态灯。
    - 优化 `boot.scr` 内核加载地址（`kernel_loadaddr=0x04000000`、`dtb_loadaddr=0x0c000000`），避免开启 BTF 后 `uImage` 体积增大在 512MB 内存上发生地址重叠。
-2. **原生支持大鹅 `daed`（开箱即用，不缺依赖、不缺核心）**
+2. **原生支持大鹅 `daed`（已修复两项 Linux 6.6 32 位 ARM 内核级 Bug）**
    - Linux 6.6 内核完整开启：`CONFIG_DEBUG_INFO_BTF=y`、`CONFIG_BPF_SYSCALL=y`、`CONFIG_BPF_JIT=y`、`CONFIG_CGROUP_BPF=y`、`CONFIG_BPF_EVENTS=y`、`CONFIG_KPROBES=y`、`CONFIG_XDP_SOCKETS=y`、`CONFIG_NETFILTER_EGRESS=y`。
-   - 自动修复 ImmortalWrt 24.10 官方 `daed` 在 32 位 ARM (`GO_ARCH=arm`) 编译时 `trace` eBPF 报错的问题。
-   - 预装 `daed` + `luci-app-daed`（含中文）+ `daed-geoip` + `daed-geosite` + `kmod-sched-bpf` + `kmod-xdp-sockets-diag` + `kmod-veth`。
-3. **根治“用一段时间就内网通、外网不通”**
-   - **彻底剔除 `turboacc` / SFE / Flow Offloading**，杜绝快转绕过 Netfilter 导致透明代理断流。
-   - **极度精简插件**：仅保留基础网络、中文 LuCI、Daed、ttyd 终端、ZRAM Swap、磁盘扩容与基础网络排障工具，杜绝多代理/多 DNS 冲突与 512MB OOM。
+   - **内核补丁 `906`**：为 32 位 ARMv7 BPF JIT 增加子程序与回调支持（`bpf_loop` / `bpf_timer_set_callback`），使 `daed` 全部 19 个 eBPF 程序原生 JIT 编译运行。
+   - **内核补丁 `907`**：修复 Linux 6.6 `kernel/bpf/arraymap.c` 在 32 位架构下 `BPF_MAP_TYPE_ARRAY_OF_MAPS` 查表步长（8 字节）与写入步长（4 字节）不匹配导致 Daed 查询 `geoip:cn` 失败并丢弃外网流量的上游内核 Bug。
+   - 自动修复 ImmortalWrt 24.10 官方 `daed` 在 32 位 ARM (`GO_ARCH=arm`) 编译时 `trace` eBPF 报错的问题，并预置 **Loyalsoldier 完整版** `geoip.dat` / `geosite.dat`（开箱支持 `geosite:apple-cn` 等默认规则）。
+   - 预装 `daed` + 定制版 `luci-app-daed`（菜单名为「大鹅Daed」，`基本设置` 旁直接点 `主页` 进入面板）+ `daed-geoip` + `daed-geosite` + `kmod-sched-bpf` + `kmod-xdp-sockets-diag` + `kmod-veth`。
+3. **根治“内网通、外网不通”与旁路由冲突**
+   - **彻底剔除 `turboacc` / SFE / Flow Offloading**，并关闭 `fw4` 的 `fullcone` / `drop_invalid`、为 LAN 区域开启 `masq_allow_invalid='1'`、关闭 `dnsmasq` 的 `dns_redirect` 53 端口劫持与 `send_redirects`，杜绝防火墙/DNS 与 Daed 透明代理冲突。
+   - **极度精简插件**：仅保留基础网络、Argon 主题、中文 LuCI、Daed、ttyd 终端、ZRAM Swap、磁盘扩容与基础网络排障工具，杜绝多代理/多 DNS 冲突与 512MB OOM。
    - **自动开启 256MB ZRAM Swap** + **开机自动关闭 `stmmac` 网卡 EEE 节能**（防止 S805 百兆网卡长时间运行假死）。
-4. **智能双启动 + 智能首次扩容**
-   - 内置 `boot.scr` 优先尝试从 U 盘启动（`/dev/sda2`），未插启动 U 盘时自动从机载 4GB 闪存启动（`/dev/mmcblk1p2`）。
-   - 首次开机自动识别当前实际启动盘（机载闪存或 U 盘），自动将根分区扩容至 100% 并重启一次。
+4. **智能双启动 + 在线首次自动扩容**
+   - 内置 `boot.scr` 优先尝试从 U 盘启动（`/dev/sda2`），未插启动 U 盘时自动从机载 4GB eMMC 闪存启动（`/dev/mmcblk1p2`）。
+   - 根分区镜像已启用 ext4 `resize_inode`，首次开机自动在线扩容至 100%（约 3.3GB 可用空间）。
 
 ---
 
@@ -91,9 +107,10 @@
 3. 在 Daed 面板中：
    - **导入订阅 / 节点**：添加机场订阅并将其拖入代理分组（如 `proxy`）。
    - **配置全局设置（核心）**：
-     - **LAN 接口（局域网接口）**：选择 **`eth0`**（WS1508 单臂旁路由必选）；
-     - **WAN 接口**：选择 **`auto`**（或 **`eth0`**）；
-     - **512MB 内存建议**：保持精简规则，GeoIP / GeoSite 已预置在 `/usr/share/daed/`，无需重复下载。
+     - **LAN 接口（局域网接口）**：选择 **`br-lan`**（WS1508 单臂旁路由必选）；
+     - **WAN 接口**：旁路由仅代理局域网设备可**留空**，若本机也要走代理则填 **`auto`**；
+     - **群组选路策略**：建议将 `proxy` 群组策略改为 **`min_moving_avg`**（或 `min`），Daed 会自动定时探测节点延迟并优选节点；
+     - **512MB 内存建议**：保持精简规则，Loyalsoldier 完整版 GeoIP / GeoSite 已预置在 `/usr/share/daed/`，无需重复下载。
    - 点击右上角开关启动 `daed` 核心，状态变绿即表示 eBPF 透明代理已成功挂载！
 4. **客户端接入旁路由**：
    - **单设备测试（推荐先测）**：在手机或电脑网络设置中，将 **网关（路由器）** 和 **DNS** 均设为 **`192.168.2.188`**，测试国内外网站分流是否正常。
