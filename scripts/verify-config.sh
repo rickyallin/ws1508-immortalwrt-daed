@@ -28,6 +28,15 @@ REQUIRED=(
   "CONFIG_PACKAGE_daed-geoip=y"
   "CONFIG_PACKAGE_daed-geosite=y"
   "CONFIG_PACKAGE_luci-app-daed=y"
+  "CONFIG_PACKAGE_luci-app-homeproxy=y"
+  "CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y"
+  "CONFIG_PACKAGE_sing-box=y"
+  "CONFIG_PACKAGE_kmod-nft-tproxy=y"
+  "CONFIG_PACKAGE_kmod-tun=y"
+  "CONFIG_PACKAGE_kmod-inet-diag=y"
+  "CONFIG_PACKAGE_kmod-netlink-diag=y"
+  "CONFIG_PACKAGE_ucode-mod-digest=y"
+  "CONFIG_PACKAGE_dnsmasq-full=y"
   "CONFIG_PACKAGE_luci-theme-argon=y"
   "CONFIG_PACKAGE_luci-app-argon-config=y"
   "CONFIG_PACKAGE_kmod-sched-core=y"
@@ -53,6 +62,7 @@ FORBIDDEN=(
   "CONFIG_PACKAGE_luci-app-turboacc=y"
   "CONFIG_PACKAGE_kmod-shortcut-fe=y"
   "CONFIG_PACKAGE_libustream-mbedtls=y"
+  "CONFIG_PACKAGE_sing-box-tiny=y"
 )
 
 for item in "${FORBIDDEN[@]}"; do

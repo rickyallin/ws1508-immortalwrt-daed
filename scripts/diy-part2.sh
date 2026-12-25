@@ -64,7 +64,29 @@ sed -i "s/new form\.Map('daed', _('daed')/new form.Map('daed', '大鹅Daed'/g" \
   "$LUCI_DAED_DIR/htdocs/luci-static/resources/view/daed/config.js"
 echo "Customized luci-app-daed menu & added dashboard tab."
 
-# 5. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
+# 5. Customize luci-theme-argon display brand: render "Xunlei WS1508" (with space)
+#    while keeping OS/SSH/DNS hostname RFC-1123 valid as "Xunlei-WS1508".
+ARGON_TPL_DIR="$OPENWRT_DIR/feeds/luci/themes/luci-theme-argon/ucode/template/themes/argon"
+if [ -d "$ARGON_TPL_DIR" ]; then
+  for tpl in header.ut sysauth.ut header_login.ut; do
+    f="$ARGON_TPL_DIR/$tpl"
+    if [ ! -f "$f" ]; then
+      echo "ERROR: $f not found!" >&2
+      exit 1
+    fi
+    sed -i "s/const hostname = striptags(boardinfo?\.hostname ?? '?');/const _ws_host = striptags(boardinfo?.hostname ?? '?'); const hostname = (_ws_host === 'Xunlei-WS1508') ? 'Xunlei WS1508' : _ws_host;/g" "$f"
+    if ! grep -q "Xunlei WS1508" "$f"; then
+      echo "ERROR: Failed to patch brand display in $f" >&2
+      exit 1
+    fi
+  done
+  echo "Customized luci-theme-argon brand display to 'Xunlei WS1508'."
+else
+  echo "ERROR: $ARGON_TPL_DIR not found!" >&2
+  exit 1
+fi
+
+# 6. Copy WS1508 rootfs overlay (smart resize.sh, EEE disable, sysctl, uci-defaults)
 rm -rf "$OPENWRT_DIR/files"
 mkdir -p "$OPENWRT_DIR/files"
 cp -a "$REPO_ROOT/files/." "$OPENWRT_DIR/files/"
@@ -73,7 +95,7 @@ chmod 0755 "$OPENWRT_DIR/files/etc/uci-defaults/zzz-99-ws1508-init"
 chmod 0644 "$OPENWRT_DIR/files/etc/rc.local"
 chmod 0644 "$OPENWRT_DIR/files/etc/sysctl.d/99-ws1508-daed.conf"
 
-# 6. Bundle Loyalsoldier full geoip.dat & geosite.dat so daed default rules
+# 7. Bundle Loyalsoldier full geoip.dat & geosite.dat so daed default rules
 #    (including geosite:apple-cn, geoip:cn, geoip:private) work out-of-the-box.
 #    In OpenWrt, files/ overlays package-installed /usr/share/v2ray/*.dat cleanly,
 #    and /usr/share/daed/{geoip,geosite}.dat symlinks point to ../v2ray/.

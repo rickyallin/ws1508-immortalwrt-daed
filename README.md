@@ -29,7 +29,10 @@
    - **内核补丁 `906`**：为 32 位 ARMv7 BPF JIT 增加子程序与回调支持（`bpf_loop` / `bpf_timer_set_callback`），使 `daed` 全部 19 个 eBPF 程序原生 JIT 编译运行。
    - **内核补丁 `907`**：修复 Linux 6.6 `kernel/bpf/arraymap.c` 在 32 位架构下 `BPF_MAP_TYPE_ARRAY_OF_MAPS` 查表步长（8 字节）与写入步长（4 字节）不匹配导致 Daed 查询 `geoip:cn` 失败并丢弃外网流量的上游内核 Bug。
    - 自动修复 ImmortalWrt 24.10 官方 `daed` 在 32 位 ARM (`GO_ARCH=arm`) 编译时 `trace` eBPF 报错的问题，并预置 **Loyalsoldier 完整版** `geoip.dat` / `geosite.dat`（开箱支持 `geosite:apple-cn` 等默认规则）。
-   - 预装 `daed` + 定制版 `luci-app-daed`（菜单名为「大鹅Daed」，`基本设置` 旁直接点 `主页` 进入面板）+ `daed-geoip` + `daed-geosite` + `kmod-sched-bpf` + `kmod-xdp-sockets-diag` + `kmod-veth`。
+   - 预装 **双代理插件（二选一单独运行，请勿同时开启）**：
+     - **`daed`**（默认开启）+ 定制版 `luci-app-daed`（菜单名为「大鹅Daed」，`基本设置` 旁直接点 `主页` 进入面板）+ `daed-geoip` + `daed-geosite` + `kmod-sched-bpf` + `kmod-xdp-sockets-diag` + `kmod-veth`；
+     - **`luci-app-homeproxy`**（默认关闭）+ `luci-i18n-homeproxy-zh-cn` + **`sing-box`（full 版）** + `kmod-nft-tproxy` + `kmod-tun` + `kmod-inet-diag` + `kmod-netlink-diag` + `ucode-mod-digest`（已预设 `ipv6_support='0'` 适配旁路由）。
+   - **Argon 主题品牌显示**：登录页与侧边栏显示为 **`Xunlei WS1508`**（底层主机名保持 RFC 1123 规范的 `Xunlei-WS1508`）。
 3. **根治“内网通、外网不通”与旁路由冲突**
    - **彻底剔除 `turboacc` / SFE / Flow Offloading**，并关闭 `fw4` 的 `fullcone` / `drop_invalid`、为 LAN 区域开启 `masq_allow_invalid='1'`、关闭 `dnsmasq` 的 `dns_redirect` 53 端口劫持与 `send_redirects`，杜绝防火墙/DNS 与 Daed 透明代理冲突。
    - **极度精简插件**：仅保留基础网络、Argon 主题、中文 LuCI、Daed、ttyd 终端、ZRAM Swap、磁盘扩容与基础网络排障工具，杜绝多代理/多 DNS 冲突与 512MB OOM。
@@ -112,6 +115,9 @@
      - **群组选路策略**：建议将 `proxy` 群组策略改为 **`min_moving_avg`**（或 `min`），Daed 会自动定时探测节点延迟并优选节点；
      - **512MB 内存建议**：保持精简规则，Loyalsoldier 完整版 GeoIP / GeoSite 已预置在 `/usr/share/daed/`，无需重复下载。
    - 点击右上角开关启动 `daed` 核心，状态变绿即表示 eBPF 透明代理已成功挂载！
+- **双代理切换提醒（重要）**：`daed` 与 `HomeProxy` 请**二选一单独运行，切勿同时开启**：
+  - 使用 **HomeProxy**：先在 `服务 → 大鹅Daed → 基本设置` 取消勾选 **启用** 并保存应用，再到 `服务 → HomeProxy` 配置节点并启用；
+  - 切回 **大鹅Daed**：先在 `服务 → HomeProxy` 关闭主节点并保存应用（会自动清理 `fw4` 规则与 `dnsmasq` 配置），再到 `服务 → 大鹅Daed → 基本设置` 勾选 **启用** 并保存应用。
 4. **客户端接入旁路由**：
    - **单设备测试（推荐先测）**：在手机或电脑网络设置中，将 **网关（路由器）** 和 **DNS** 均设为 **`192.168.2.188`**，测试国内外网站分流是否正常。
    - **全屋接管**：测试稳定后，可在主路由的 DHCP 设置中，将默认网关和 DNS 指向 `192.168.2.188`。

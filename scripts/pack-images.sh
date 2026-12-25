@@ -134,7 +134,7 @@ sudo losetup -d "$LOOP_DEV"
 LOOP_DEV=""
 
 # 3. Compress updated USB boot image (with resize_inode enabled)
-USB_IMG_GZ="$OUT_DIR/ws1508-immortalwrt-24.10-daed-usb-${DATE_TAG}.img.gz"
+USB_IMG_GZ="$OUT_DIR/ws1508-immortalwrt-24.10-daed-homeproxy-usb-${DATE_TAG}.img.gz"
 gzip -9 -c "$DISK_IMG" > "$USB_IMG_GZ"
 echo "[1/2] Created USB boot image: $USB_IMG_GZ"
 
@@ -144,10 +144,10 @@ PARTITION:boot:sparse:boot.simg
 PARTITION:rootfs:sparse:rootfs.simg
 EOF
 
-BURN_IMG="$WORK_DIR/ws1508-immortalwrt-24.10-daed-burn-${DATE_TAG}.img"
+BURN_IMG="$WORK_DIR/ws1508-immortalwrt-24.10-daed-homeproxy-burn-${DATE_TAG}.img"
 "$WORK_DIR/AmlImg" pack "$BURN_IMG" "$PACK_DIR/"
 
-BURN_IMG_GZ="$OUT_DIR/ws1508-immortalwrt-24.10-daed-burn-${DATE_TAG}.img.gz"
+BURN_IMG_GZ="$OUT_DIR/ws1508-immortalwrt-24.10-daed-homeproxy-burn-${DATE_TAG}.img.gz"
 gzip -9 -c "$BURN_IMG" > "$BURN_IMG_GZ"
 echo "[2/2] Created USB_Burning_Tool burn image: $BURN_IMG_GZ"
 
@@ -155,7 +155,7 @@ echo "[2/2] Created USB_Burning_Tool burn image: $BURN_IMG_GZ"
 cp -f "$TARGET_BIN/"*.manifest "$OUT_DIR/" 2>/dev/null || true
 (
   cd "$OUT_DIR"
-  sha256sum ws1508-immortalwrt-24.10-daed-*.img.gz > SHA256SUMS.txt
+  sha256sum ws1508-immortalwrt-24.10-daed-homeproxy-*.img.gz > SHA256SUMS.txt
 )
 
 echo "=== [pack-images] Release artifacts ==="

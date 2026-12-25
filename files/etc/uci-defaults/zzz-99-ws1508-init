@@ -1,9 +1,9 @@
 #!/bin/sh
-# Final first-boot initialization for WS1508 Bypass Router + Argon + Daed + NJU Opkg Mirror
+# Final first-boot initialization for WS1508 Bypass Router + Argon + Daed/HomeProxy + NJU Opkg Mirror
 
 uci -q batch <<'EOF'
 # 1. System basics: hostname, Shanghai timezone, 256MB ZRAM Swap
-set system.@system[0].hostname='WS1508-Daed'
+set system.@system[0].hostname='Xunlei-WS1508'
 set system.@system[0].zonename='Asia/Shanghai'
 set system.@system[0].timezone='CST-8'
 set system.@system[0].zram_size_mb='256'
@@ -58,6 +58,12 @@ set daed.config.enabled='1'
 set daed.config.listen_addr='0.0.0.0:2023'
 set daed.config.log_maxbackups='1'
 set daed.config.log_maxsize='2'
+
+# 7. Keep HomeProxy disabled by default (run Daed OR HomeProxy one at a time)
+#    and align IPv6 support with disabled IPv6 on bypass router.
+set homeproxy.config.main_node='nil'
+set homeproxy.config.ipv6_support='0'
+set homeproxy.server.enabled='0'
 EOF
 
 # Configure LAN firewall zone specifically (ACCEPT + Masquerade + MSS clamping for bypass router)
@@ -83,9 +89,11 @@ uci commit network
 uci commit dhcp
 uci commit firewall
 uci commit daed
+uci commit homeproxy
 
-# Disable odhcpd (IPv6 RA/DHCPv6 daemon)
+# Disable odhcpd (IPv6 RA/DHCPv6 daemon) and standalone sing-box init (managed by HomeProxy)
 /etc/init.d/odhcpd disable 2>/dev/null || true
+/etc/init.d/sing-box disable 2>/dev/null || true
 
 # Fix opkg distfeeds:
 # 1) Remove non-existent upstream amlogic/meson8b core feed (404)
