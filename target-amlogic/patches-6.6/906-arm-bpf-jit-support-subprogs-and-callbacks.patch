@@ -9,6 +9,8 @@ ARMv7+, ARM32 EABI 5-argument prologue handling for subprograms/callbacks
 This allows eBPF programs using bpf_loop() and bpf_timer_set_callback()
 (such as dae/daed) to JIT-compile and run natively on 32-bit ARMv7.
 
+Rebased onto Linux 6.6.163.
+
 --- a/arch/arm/net/bpf_jit_32.c
 +++ b/arch/arm/net/bpf_jit_32.c
 @@ -214,6 +214,12 @@
@@ -262,44 +264,35 @@ This allows eBPF programs using bpf_loop() and bpf_timer_set_callback()
  	ctx.idx = 0;
  
  	build_prologue(&ctx);
-@@ -1988,18 +2079,28 @@
+@@ -1988,32 +2079,47 @@
  	/* If building the body of the JITed code fails somehow,
  	 * we fall back to the interpretation.
  	 */
--	if (build_body(&ctx) < 0) {
-+	if (build_body(&ctx, extra_pass) < 0) {
- 		image_ptr = NULL;
- 		bpf_jit_binary_free(header);
-+		prog->bpf_func = NULL;
-+		prog->jited = 0;
-+		prog->jited_len = 0;
- 		prog = orig_prog;
- 		goto out_imms;
- 	}
+-	if (build_body(&ctx) < 0)
++	if (build_body(&ctx, extra_pass) < 0)
+ 		goto out_free;
  	build_epilogue(&ctx);
  
  	/* 3.) Extra pass to validate JITed Code */
--	if (validate_code(&ctx)) {
+-	if (validate_code(&ctx))
 +	if (validate_code(&ctx) ||
 +	    (extra_pass && ctx.idx != jit_data->ctx.idx)) {
 +		if (extra_pass && ctx.idx != jit_data->ctx.idx)
 +			pr_err_once("arm32 bpf multi-func JIT bug %u != %u\n",
 +				    ctx.idx, jit_data->ctx.idx);
- 		image_ptr = NULL;
- 		bpf_jit_binary_free(header);
-+		prog->bpf_func = NULL;
-+		prog->jited = 0;
-+		prog->jited_len = 0;
- 		prog = orig_prog;
- 		goto out_imms;
- 	}
-@@ -2009,18 +2110,28 @@
+ 		goto out_free;
++	}
+ 	flush_icache_range((u32)header, (u32)(ctx.target + ctx.idx));
+ 
+ 	if (bpf_jit_enable > 1)
  		/* there are 2 passes here */
  		bpf_jit_dump(prog->len, image_size, 2, ctx.target);
  
--	bpf_jit_binary_lock_ro(header);
+-	if (bpf_jit_binary_lock_ro(header))
+-		goto out_free;
 +	if (!prog->is_func || extra_pass) {
-+		bpf_jit_binary_lock_ro(header);
++		if (bpf_jit_binary_lock_ro(header))
++			goto out_free;
 +	} else {
 +		jit_data->ctx = ctx;
 +		jit_data->image = image_ptr;
@@ -326,8 +319,15 @@ This allows eBPF programs using bpf_loop() and bpf_timer_set_callback()
  out:
  	if (tmp_blinded)
  		bpf_jit_prog_release_other(prog, prog == orig_prog ?
-@@ -2028,3 +2139,25 @@
- 	return prog;
+@@ -2023,7 +2129,32 @@
+ out_free:
+ 	image_ptr = NULL;
+ 	bpf_jit_binary_free(header);
++	prog->bpf_func = NULL;
++	prog->jited = 0;
++	prog->jited_len = 0;
+ 	prog = orig_prog;
+ 	goto out_imms;
  }
  
 +void bpf_jit_free(struct bpf_prog *prog)

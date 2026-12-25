@@ -18,6 +18,8 @@ silently drop all non-LAN traffic.
 Index array->ptrs[index & array->index_mask] consistently with stride
 sizeof(void *) across all fd_array and array_of_maps lookup paths.
 
+Rebased onto Linux 6.6.163.
+
 --- a/kernel/bpf/arraymap.c
 +++ b/kernel/bpf/arraymap.c
 @@ -821,6 +821,17 @@
@@ -47,7 +49,7 @@ sizeof(void *) across all fd_array and array_of_maps lookup paths.
  	if (elem && (ptr = READ_ONCE(*elem)))
  		*value = map->ops->map_fd_sys_lookup_elem(ptr);
  	else
-@@ -952,7 +963,7 @@
+@@ -974,7 +985,7 @@
  
  	rcu_read_lock();
  
@@ -56,7 +58,7 @@ sizeof(void *) across all fd_array and array_of_maps lookup paths.
  	if (elem) {
  		ptr = READ_ONCE(*elem);
  		if (ptr) {
-@@ -1327,7 +1338,7 @@
+@@ -1349,7 +1360,7 @@
  
  static void *array_of_map_lookup_elem(struct bpf_map *map, void *key)
  {
@@ -65,7 +67,7 @@ sizeof(void *) across all fd_array and array_of_maps lookup paths.
  
  	if (!inner_map)
  		return NULL;
-@@ -1339,13 +1350,13 @@
+@@ -1361,13 +1372,13 @@
  				   struct bpf_insn *insn_buf)
  {
  	struct bpf_array *array = container_of(map, struct bpf_array, map);
@@ -81,7 +83,7 @@ sizeof(void *) across all fd_array and array_of_maps lookup paths.
  	*insn++ = BPF_LDX_MEM(BPF_W, ret, index, 0);
  	if (!map->bypass_spec_v1) {
  		*insn++ = BPF_JMP_IMM(BPF_JGE, ret, map->max_entries, 6);
-@@ -1358,7 +1369,7 @@
+@@ -1380,7 +1391,7 @@
  	else
  		*insn++ = BPF_ALU64_IMM(BPF_MUL, ret, elem_size);
  	*insn++ = BPF_ALU64_REG(BPF_ADD, ret, map_ptr);
